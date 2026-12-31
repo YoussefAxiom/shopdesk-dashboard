@@ -4,17 +4,26 @@ using Microsoft.EntityFrameworkCore;
 using ShopDesk.Dashboard.Data;
 using ShopDesk.Dashboard.Domain;
 using ShopDesk.Dashboard.Models;
+using ShopDesk.Dashboard.Services;
 
 namespace ShopDesk.Dashboard.Controllers;
 
 [Authorize]
 public class OrdersController : Controller
 {
+    /// <summary>One page of orders. A shop with years of orders must not load them all.</summary>
+    public const int PageSize = 25;
+
     private readonly DashboardDbContext _db;
+    private readonly OrderService _orders;
 
-    public OrdersController(DashboardDbContext db) => _db = db;
+    public OrdersController(DashboardDbContext db, OrderService orders)
+    {
+        _db = db;
+        _orders = orders;
+    }
 
-    public async Task<IActionResult> Index(string? status, CancellationToken ct)
+    public async Task<IActionResult> Index(string? status, int page = 1, CancellationToken ct = default)
     {
         OrderStatus? filter = null;
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<OrderStatus>(status, ignoreCase: true, out var parsed))
@@ -28,10 +37,27 @@ public class OrdersController : Controller
             query = query.Where(o => o.Status == filter);
         }
 
-        var orders = await query.OrderByDescending(o => o.CreatedAt).Take(100).ToListAsync(ct);
+        var total = await query.CountAsync(ct);
+        var pages = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
+        var current = Math.Clamp(page, 1, pages);
+
+        var orders = await query
+            .OrderByDescending(o => o.CreatedAt)
+            .Skip((current - 1) * PageSize)
+            .Take(PageSize)
+            .ToListAsync(ct);
+
         var pending = await _db.Orders.CountAsync(o => o.Status == OrderStatus.Pending, ct);
 
-        return View(new OrdersIndexViewModel { Status = filter, Orders = orders, Pending = pending });
+        return View(new OrdersIndexViewModel
+        {
+            Status = filter,
+            Orders = orders,
+            Pending = pending,
+            Page = current,
+            Pages = pages,
+            Total = total
+        });
     }
 
     public async Task<IActionResult> Details(Guid id, CancellationToken ct)
@@ -56,28 +82,22 @@ public class OrdersController : Controller
             return NotFound();
         }
 
-        if (!OrderStatusTransitions.CanTransition(order.Status, target))
+        var error = await _orders.ChangeStatusAsync(order, target, ct);
+        if (error is not null)
         {
-            TempData["Error"] = $"An order cannot move from {order.Status} to {target}.";
+            TempData["Error"] = error;
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        if (target == OrderStatus.Cancelled)
+        try
         {
-            var productIds = order.Items.Select(i => i.ProductId).ToList();
-            var products = await _db.Products.Where(p => productIds.Contains(p.Id)).ToListAsync(ct);
-            foreach (var item in order.Items)
-            {
-                var product = products.SingleOrDefault(p => p.Id == item.ProductId);
-                if (product is not null)
-                {
-                    product.StockQuantity += item.Quantity;
-                }
-            }
+            await _db.SaveChangesAsync(ct);
         }
-
-        order.Status = target;
-        await _db.SaveChangesAsync(ct);
+        catch (DbUpdateConcurrencyException)
+        {
+            TempData["Error"] = $"Order {order.OrderNumber} was changed by someone else. Reload and try again.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
 
         TempData["Message"] = $"Order {order.OrderNumber} is now {target}.";
         return RedirectToAction(nameof(Details), new { id });
