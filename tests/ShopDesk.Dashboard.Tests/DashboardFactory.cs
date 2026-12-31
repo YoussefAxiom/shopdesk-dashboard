@@ -32,7 +32,11 @@ public class DashboardFactory : WebApplicationFactory<Program>
         // The seed generates random passwords unless it is told what to use.
         builder.UseSetting("Seed:AdminPassword", Seed.AdminPassword);
         builder.UseSetting("Seed:StaffPassword", Seed.StaffPassword);
+        builder.UseSetting("Seed:DemoPassword", "Demo#12345");
         builder.UseSetting("Shop:TimeZone", "Africa/Cairo");
+        // Every request in the test host comes from one address; the per-account lockout
+        // is the behaviour under test, not the per-address limiter.
+        builder.UseSetting("RateLimiting:LoginPermitLimit", "1000");
 
         builder.ConfigureServices(services =>
         {
