@@ -41,7 +41,8 @@ random ones and logs a warning. No credentials are printed on the sign-in page.
 
 ### The public demo account
 
-The hosted demo has a **read-only** account: `demo@shopdesk.local`, password from `Seed:DemoPassword`.
+The hosted demo has a **read-only** account: `demo@shopdesk.local` / `Demo#12345` (set through
+`Seed:DemoPassword`). It is published on purpose: the account can read every page and change nothing.
 It carries the `Viewer` role, which passes every `GET` and fails every write: creating or editing a
 product, moving an order, and activating a product all redirect to `/Account/Denied`. The write
 actions require the `CanWrite` policy (Admin or Staff), so a viewer cannot change anything even by
