@@ -47,6 +47,14 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Liveness: the process is up and serving. Readiness: the database answers.
+app.MapGet("/health", () => Results.Text("healthy", "text/plain"));
+
+app.MapGet("/health/ready", async (DashboardDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct)
+        ? Results.Text("ready", "text/plain")
+        : Results.Text("database unavailable", "text/plain", statusCode: StatusCodes.Status503ServiceUnavailable));
+
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");

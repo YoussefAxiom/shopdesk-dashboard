@@ -96,12 +96,63 @@ in-memory SQLite database seeded exactly like a fresh clone. Covered:
 - **Antiforgery tokens on every form** and `HttpOnly` cookies with `SameSite=Lax`.
 - **Login failures return one message** whether the email exists or not.
 
-## Deploy
+## DevOps
 
-`render.yaml` deploys the Docker image with `ASPNETCORE_ENVIRONMENT=Production` and the demo seed
-switched on. On the free tier the instance sleeps and the SQLite file resets on restart - acceptable
-for a demo because the seed runs at startup, not acceptable for a real shop, which needs a managed
-database and a persistent plan.
+Three ways to run it: `dotnet run`, Docker Compose, and the hosted demo. The pipeline builds and
+tests the code, then builds the image, runs the container and checks it answers before anything is
+published.
+
+### Container
+
+`Dockerfile` is a two-stage build: `sdk:8.0` compiles and publishes, `aspnet:8.0` runs it. The runtime
+image installs `curl` for the health check, runs as the non-root `app` user (uid 1654), listens on
+`ASPNETCORE_HTTP_PORTS` (8080 by default) and keeps the SQLite file under `/app/data`.
+
+```bash
+docker build -t shopdesk-dashboard .
+docker run --rm -p 8080:8080 shopdesk-dashboard
+```
+
+`docker-compose.yml` runs the same image the way it is deployed: `Production` environment, demo seed
+on, the database on the named volume `shopdesk-data` so it survives a container restart, a health
+check against `/health`, and `restart: unless-stopped`.
+
+```bash
+docker compose up --build     # http://localhost:8080
+docker compose ps             # STATUS shows (healthy) once the check passes
+```
+
+### Health endpoints
+
+- `GET /health` - liveness: the process is up. Returns `200 healthy`.
+- `GET /health/ready` - readiness: the database answers. Returns `200 ready`, or `503` when it does not.
+
+Both are anonymous on purpose: a probe should not need a login.
+
+### Pipeline
+
+`.github/workflows/ci.yml` runs on every push to `main`, every pull request and on demand:
+
+| job | what it does |
+| --- | --- |
+| `build + test` | `dotnet restore` -> Release build -> `dotnet test` (the 10 integration tests) |
+| `docker image` | builds the image with Buildx, **runs the container and waits for `/health`**, checks `/health/ready` and that `/Account/Login` returns `200`, dumps the container logs and fails the build if it never becomes healthy; then, on `main` only, pushes `ghcr.io/youssefaxiom/shopdesk-dashboard:latest` and `:<commit-sha>` |
+
+The image job depends on the test job, so a red test blocks the image. Build cache is shared through
+the GitHub Actions cache, so a rebuild after a code change reuses the NuGet and layer cache.
+
+### Deployment
+
+`render.yaml` describes a free Render Docker web service (Frankfurt) that builds this repository's
+`Dockerfile`, deploys on every push to `main`, and waits for `/health` before it starts routing
+traffic. The image is the same one the pipeline builds and smoke-tests.
+
+Live: **LIVE_URL_PLACEHOLDER**
+
+Free-tier facts, stated plainly: the instance sleeps after about 15 minutes without traffic, so the
+first request afterwards takes ~30-60 seconds; and the free plan has no persistent disk, so the SQLite
+file is rebuilt from the seed on every deploy or restart. That is fine for a demo and not fine for a
+real shop, which needs a managed database and a paid instance that does not sleep.
 
 ## Related
 
