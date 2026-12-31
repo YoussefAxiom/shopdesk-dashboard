@@ -4,9 +4,17 @@ services:
     runtime: docker
     plan: free
     region: frankfurt
+    branch: main
     dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "10000"
       - key: Seed__Enabled
         value: "true"
+      - key: ConnectionStrings__Default
+        value: "Data Source=/app/data/dashboard.db"
