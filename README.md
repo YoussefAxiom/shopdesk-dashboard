@@ -147,7 +147,7 @@ the GitHub Actions cache, so a rebuild after a code change reuses the NuGet and 
 `Dockerfile`, deploys on every push to `main`, and waits for `/health` before it starts routing
 traffic. The image is the same one the pipeline builds and smoke-tests.
 
-Live: **LIVE_URL_PLACEHOLDER**
+Live: **https://shopdesk-dashboard.onrender.com** - the login page answers 200, `/health` and `/health/ready` both answer 200, and the seeded owner account signs in and renders the dashboard.
 
 Free-tier facts, stated plainly: the instance sleeps after about 15 minutes without traffic, so the
 first request afterwards takes ~30-60 seconds; and the free plan has no persistent disk, so the SQLite
