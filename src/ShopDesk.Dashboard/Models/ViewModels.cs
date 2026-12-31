@@ -77,4 +77,7 @@ public class OrdersIndexViewModel
     public OrderStatus? Status { get; init; }
     public IReadOnlyList<Order> Orders { get; init; } = Array.Empty<Order>();
     public int Pending { get; init; }
+    public int Page { get; init; } = 1;
+    public int Pages { get; init; } = 1;
+    public int Total { get; init; }
 }
