@@ -141,7 +141,15 @@ Both are anonymous on purpose: a probe should not need a login.
 The image job depends on the test job, so a red test blocks the image. Build cache is shared through
 the GitHub Actions cache, so a rebuild after a code change reuses the NuGet and layer cache.
 
-### Deployment
+### Known advisories
+
+`dotnet list package --vulnerable` reports **CVE-2025-6965** against
+`SQLitePCLRaw.lib.e_sqlite3` (transitive, via EF Core's SQLite provider). Every published version up to
+2.1.11 is affected and **no patched release exists**, so there is nothing to upgrade to. The dashboard
+only opens the SQLite file it creates itself, and a real deployment should move to PostgreSQL or SQL
+Server, which needs a provider package and a connection string, not a rewrite.
+
+## Deployment
 
 `render.yaml` describes a free Render Docker web service (Frankfurt) that builds this repository's
 `Dockerfile`, deploys on every push to `main`, and waits for `/health` before it starts routing
