@@ -10,6 +10,15 @@ using ShopDesk.Dashboard.Data;
 namespace ShopDesk.Dashboard.Tests;
 
 /// <summary>
+/// The tests use the same OS SQLite provider as the app, so they fail the same way
+/// if the runtime image ever loses libsqlite3.
+/// </summary>
+internal static class SqliteProvider
+{
+    static SqliteProvider() => SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_sqlite3());
+}
+
+/// <summary>
 /// Runs the real MVC pipeline against a private in-memory SQLite database that is
 /// seeded exactly like a fresh clone, so the tests see the same numbers a user does.
 /// </summary>
@@ -20,6 +29,10 @@ public class DashboardFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        // The seed generates random passwords unless it is told what to use.
+        builder.UseSetting("Seed:AdminPassword", Seed.AdminPassword);
+        builder.UseSetting("Seed:StaffPassword", Seed.StaffPassword);
+        builder.UseSetting("Shop:TimeZone", "Africa/Cairo");
 
         builder.ConfigureServices(services =>
         {
