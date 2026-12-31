@@ -27,8 +27,10 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
 
 # libsqlite3-0 is the OS SQLite the app uses instead of the bundled native build
 # (the bundled SQLitePCLRaw.lib.e_sqlite3 has an open advisory with no patched release).
+# tzdata is what makes Shop:TimeZone resolve inside the container; without it every
+# date falls back to UTC.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl libsqlite3-0 \
+    && apt-get install -y --no-install-recommends curl libsqlite3-0 tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && ln -sf "$(ls /usr/lib/*/libsqlite3.so.0 | head -1)" /usr/lib/libsqlite3.so \
     && mkdir -p /app/data \
