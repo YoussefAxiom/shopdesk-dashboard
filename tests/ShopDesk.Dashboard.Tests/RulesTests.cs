@@ -140,6 +140,16 @@ public class StockTests : IClassFixture<DashboardFactory>
 
     public StockTests(DashboardFactory factory) => _factory = factory;
 
+    /// <summary>A product of this test's own, so the tests in this class cannot affect each other.</summary>
+    private static Product NewProduct(int stock) => new()
+    {
+        Sku = $"STK-{Guid.NewGuid():N}"[..12].ToUpperInvariant(),
+        Name = "Stock test product",
+        Price = 10m,
+        StockQuantity = stock,
+        LowStockThreshold = 1
+    };
+
     [Fact]
     public async Task Creating_an_order_takes_stock_out()
     {
@@ -147,7 +157,9 @@ public class StockTests : IClassFixture<DashboardFactory>
         {
             var db = services.GetRequiredService<DashboardDbContext>();
             var orders = services.GetRequiredService<OrderService>();
-            var product = await db.Products.FirstAsync();
+            var product = NewProduct(10);
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
             var before = product.StockQuantity;
 
             var result = await orders.CreateAsync("Test Buyer", "0100", new[]
@@ -171,10 +183,13 @@ public class StockTests : IClassFixture<DashboardFactory>
         {
             var db = services.GetRequiredService<DashboardDbContext>();
             var orders = services.GetRequiredService<OrderService>();
-            var product = await db.Products.FirstAsync();
+            var product = NewProduct(10);
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
             var before = product.StockQuantity;
 
             var created = await orders.CreateAsync("Test Buyer", "0100", new[] { new OrderLine(product.Id, 2) }, DateTimeOffset.UtcNow);
+            Assert.True(created.Order is not null, created.Error);
             var order = created.Order!;
 
             Assert.Null(await orders.ChangeStatusAsync(order, OrderStatus.Cancelled));
@@ -201,7 +216,9 @@ public class StockTests : IClassFixture<DashboardFactory>
         {
             var db = services.GetRequiredService<DashboardDbContext>();
             var orders = services.GetRequiredService<OrderService>();
-            var product = await db.Products.FirstAsync();
+            var product = NewProduct(10);
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
             var before = product.StockQuantity;
 
             // Seeded orders were imported, not created here, so StockDeducted is false.
@@ -297,5 +314,84 @@ public class LoginLockoutTests : IClassFixture<DashboardFactory>
         Assert.Equal(System.Net.HttpStatusCode.TooManyRequests, locked.StatusCode);
         var html = await locked.Content.ReadAsStringAsync();
         Assert.Contains("Too many failed attempts", html);
+    }
+}
+
+/// <summary>
+/// The public demo account: it can look at every page and change nothing.
+/// </summary>
+public class ViewerRoleTests : IClassFixture<DashboardFactory>
+{
+    private readonly DashboardFactory _factory;
+
+    public ViewerRoleTests(DashboardFactory factory) => _factory = factory;
+
+    private const string DemoPassword = "Demo#12345";
+
+    [Fact]
+    public async Task The_demo_account_can_read_the_dashboard_products_and_orders()
+    {
+        var client = await _factory.SignInAsync(Seed.DemoEmail, DemoPassword);
+
+        foreach (var url in new[] { "/", "/Products", "/Orders" })
+        {
+            var response = await client.GetAsync(url);
+            Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task The_demo_account_cannot_create_a_product()
+    {
+        var client = await _factory.SignInAsync(Seed.DemoEmail, DemoPassword);
+        var token = await client.GetAntiforgeryTokenAsync("/Products/Create");
+
+        var response = await client.PostAsync("/Products/Create", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Sku"] = "VIEW-001",
+            ["Name"] = "Should not exist",
+            ["Price"] = "5",
+            ["StockQuantity"] = "1",
+            ["LowStockThreshold"] = "1",
+            ["__RequestVerificationToken"] = token
+        }));
+
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Contains("/Account/Denied", response.Headers.Location!.ToString());
+
+        var exists = await _factory.InScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<DashboardDbContext>();
+            return await db.Products.AnyAsync(p => p.Sku == "VIEW-001");
+        });
+        Assert.False(exists);
+    }
+
+    [Fact]
+    public async Task The_demo_account_cannot_change_an_order_status()
+    {
+        var client = await _factory.SignInAsync(Seed.DemoEmail, DemoPassword);
+        var orderId = await _factory.InScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<DashboardDbContext>();
+            return await db.Orders.Where(o => o.Status == OrderStatus.Pending).Select(o => o.Id).FirstAsync();
+        });
+
+        var token = await client.GetAntiforgeryTokenAsync($"/Orders/Details/{orderId}");
+        var response = await client.PostAsync($"/Orders/ChangeStatus/{orderId}", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["status"] = "Paid",
+            ["__RequestVerificationToken"] = token
+        }));
+
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Contains("/Account/Denied", response.Headers.Location!.ToString());
+
+        var status = await _factory.InScopeAsync(async services =>
+        {
+            var db = services.GetRequiredService<DashboardDbContext>();
+            return await db.Orders.Where(o => o.Id == orderId).Select(o => o.Status).SingleAsync();
+        });
+        Assert.Equal(OrderStatus.Pending, status);
     }
 }
