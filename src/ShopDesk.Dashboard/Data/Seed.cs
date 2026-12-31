@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ShopDesk.Dashboard.Domain;
@@ -7,7 +8,8 @@ namespace ShopDesk.Dashboard.Data;
 /// <summary>
 /// Demo data so the dashboard has something real to show on a fresh clone:
 /// two accounts, eight products and about three weeks of orders.
-/// Every credential here is a documented demo credential.
+/// The passwords below are development defaults only. A deployed instance must pass
+/// its own passwords in configuration, otherwise random ones are generated.
 /// </summary>
 public static class Seed
 {
@@ -16,15 +18,37 @@ public static class Seed
     public const string StaffEmail = "staff@shopdesk.local";
     public const string StaffPassword = "Staff#12345";
 
-    public static async Task EnsureSeededAsync(DashboardDbContext db, DateTimeOffset now, CancellationToken ct = default)
+    /// <summary>A password nobody can guess, for when no password was configured.</summary>
+    private static string RandomPassword() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
+
+    public static async Task EnsureSeededAsync(
+        DashboardDbContext db,
+        DateTimeOffset now,
+        string? adminPassword = null,
+        ILogger? logger = null,
+        string? staffPassword = null,
+        CancellationToken ct = default)
     {
         if (!await db.Users.AnyAsync(ct))
         {
             var hasher = new PasswordHasher<AppUser>();
+
             var owner = new AppUser { Email = AdminEmail, FullName = "Shop Owner", Role = Roles.Admin };
-            owner.PasswordHash = hasher.HashPassword(owner, AdminPassword);
+            var ownerPassword = string.IsNullOrWhiteSpace(adminPassword) ? null : adminPassword;
+            if (ownerPassword is null)
+            {
+                ownerPassword = RandomPassword();
+                logger?.LogWarning(
+                    "No Seed:AdminPassword was configured, so the seeded admin got a random password. " +
+                    "Set Seed:AdminPassword to control it.");
+            }
+
+            owner.PasswordHash = hasher.HashPassword(owner, ownerPassword);
+
             var staff = new AppUser { Email = StaffEmail, FullName = "Shop Assistant", Role = Roles.Staff };
-            staff.PasswordHash = hasher.HashPassword(staff, StaffPassword);
+            var staffSecret = string.IsNullOrWhiteSpace(staffPassword) ? RandomPassword() : staffPassword;
+            staff.PasswordHash = hasher.HashPassword(staff, staffSecret);
+
             db.Users.AddRange(owner, staff);
         }
 
