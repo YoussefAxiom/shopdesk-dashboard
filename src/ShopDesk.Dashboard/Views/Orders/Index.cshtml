@@ -1,0 +1,47 @@
+@model OrdersIndexViewModel
+@{
+    ViewData["Title"] = "Orders";
+    var statuses = new[] { "All", "Pending", "Paid", "Shipped", "Cancelled" };
+}
+<div class="page-head">
+    <div>
+        <h1>Orders</h1>
+        <p class="sub">Newest first. @Model.Pending waiting to be paid.</p>
+    </div>
+</div>
+
+<div class="toolbar">
+    @foreach (var status in statuses)
+    {
+        var isActive = status == "All" ? Model.Status is null : Model.Status?.ToString() == status;
+        <a class="btn small @(isActive ? "primary" : null)"
+           asp-action="Index"
+           asp-route-status="@(status == "All" ? null : status)">@status</a>
+    }
+</div>
+
+<div class="card">
+    <table>
+        <thead>
+        <tr><th>Order</th><th>Customer</th><th>Items</th><th>Status</th><th class="num">Total</th><th class="num">Placed</th><th></th></tr>
+        </thead>
+        <tbody>
+        @foreach (var order in Model.Orders)
+        {
+            <tr>
+                <td class="mono">@order.OrderNumber</td>
+                <td>@order.CustomerName<div class="muted mono">@order.CustomerPhone</div></td>
+                <td class="muted">@order.Items.Sum(i => i.Quantity) unit@(order.Items.Sum(i => i.Quantity) == 1 ? "" : "s")</td>
+                <td><span class="pill @order.Status.ToString().ToLowerInvariant()">@order.Status</span></td>
+                <td class="num">@order.Total.ToString("N2")</td>
+                <td class="num muted">@order.CreatedAt.UtcDateTime.ToString("dd MMM HH:mm")</td>
+                <td class="right"><a class="btn small" asp-action="Details" asp-route-id="@order.Id">Open</a></td>
+            </tr>
+        }
+        @if (Model.Orders.Count == 0)
+        {
+            <tr><td colspan="7" class="empty">No orders with this status.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>

@@ -1,0 +1,138 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var max = Model.MaxDailyRevenue == 0 ? 1m : Model.MaxDailyRevenue;
+}
+
+<div class="page-head">
+    <div>
+        <h1>Today at the shop</h1>
+        <p class="sub">Revenue, stock and orders for the last 30 days. Numbers come straight from the database.</p>
+    </div>
+    <a class="btn primary" asp-controller="Orders" asp-action="Index" asp-route-status="Pending">@Model.Kpis.PendingOrders pending order@(Model.Kpis.PendingOrders == 1 ? "" : "s")</a>
+</div>
+
+<section class="kpis">
+    <div class="kpi">
+        <div class="label">Revenue · 30 days</div>
+        <div class="value">@Model.Kpis.RevenueLast30Days.ToString("N0") EGP</div>
+        <div class="hint">@Model.Kpis.OrdersLast30Days orders</div>
+    </div>
+    <div class="kpi">
+        <div class="label">Orders today</div>
+        <div class="value">@Model.Kpis.OrdersToday</div>
+        <div class="hint">average order @Model.Kpis.AverageOrderValue.ToString("N2") EGP</div>
+    </div>
+    <div class="kpi">
+        <div class="label">Waiting to be paid</div>
+        <div class="value">@Model.Kpis.PendingOrders</div>
+        <div class="hint">pending orders</div>
+    </div>
+    <div class="kpi warn">
+        <div class="label">Low stock</div>
+        <div class="value">@Model.Kpis.LowStockCount</div>
+        <div class="hint">products at or below their alert level</div>
+    </div>
+</section>
+
+<div class="grid">
+    <div>
+        <div class="card">
+            <div class="card-head">
+                <h2>Revenue, last 14 days</h2>
+                <span class="muted">peak @Model.MaxDailyRevenue.ToString("N0") EGP</span>
+            </div>
+            <div class="chart">
+                @foreach (var day in Model.Revenue)
+                {
+                    var height = day.Revenue == 0 ? 0 : (int)Math.Max(4, Math.Round(day.Revenue / max * 100));
+                    <div class="bar-wrap" title="@day.Day.ToString("ddd dd MMM"): @day.Revenue.ToString("N0") EGP from @day.Orders order(s)">
+                        <div class="bar @(day.Revenue == 0 ? "zero" : null)" style="height: @height%"></div>
+                        <div class="day">@day.Day.ToString("dd")</div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>Recent orders</h2>
+                <a asp-controller="Orders" asp-action="Index">All orders</a>
+            </div>
+            <table>
+                <thead>
+                <tr><th>Order</th><th>Customer</th><th>Status</th><th class="num">Total</th><th class="num">When</th></tr>
+                </thead>
+                <tbody>
+                @foreach (var order in Model.RecentOrders)
+                {
+                    <tr>
+                        <td class="mono"><a asp-controller="Orders" asp-action="Details" asp-route-id="@order.Id">@order.OrderNumber</a></td>
+                        <td>@order.CustomerName</td>
+                        <td><span class="pill @order.Status.ToString().ToLowerInvariant()">@order.Status</span></td>
+                        <td class="num">@order.Total.ToString("N2")</td>
+                        <td class="num muted">@order.CreatedAt.UtcDateTime.ToString("dd MMM HH:mm")</td>
+                    </tr>
+                }
+                @if (Model.RecentOrders.Count == 0)
+                {
+                    <tr><td colspan="5" class="empty">No orders yet.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div>
+        <div class="card">
+            <div class="card-head">
+                <h2>Restock soon</h2>
+                <a asp-controller="Products" asp-action="Index">Products</a>
+            </div>
+            <table>
+                <thead>
+                <tr><th>Product</th><th class="num">Left</th></tr>
+                </thead>
+                <tbody>
+                @foreach (var product in Model.LowStock)
+                {
+                    <tr>
+                        <td>
+                            <div>@product.Name</div>
+                            <div class="muted mono">@product.Sku</div>
+                        </td>
+                        <td class="num"><span class="pill low">@product.StockQuantity</span></td>
+                    </tr>
+                }
+                @if (Model.LowStock.Count == 0)
+                {
+                    <tr><td colspan="2" class="empty">Everything is above its alert level.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h2>Best sellers</h2></div>
+            <table>
+                <thead>
+                <tr><th>Product</th><th class="num">Units</th><th class="num">Revenue</th></tr>
+                </thead>
+                <tbody>
+                @foreach (var product in Model.TopProducts)
+                {
+                    <tr>
+                        <td>@product.Name</td>
+                        <td class="num">@product.UnitsSold</td>
+                        <td class="num">@product.Revenue.ToString("N0")</td>
+                    </tr>
+                }
+                @if (Model.TopProducts.Count == 0)
+                {
+                    <tr><td colspan="3" class="empty">No sales yet.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

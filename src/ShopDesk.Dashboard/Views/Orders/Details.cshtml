@@ -1,0 +1,58 @@
+@model Order
+@{
+    ViewData["Title"] = Model.OrderNumber;
+    var next = OrderStatusTransitions.NextStates(Model.Status);
+}
+<div class="page-head">
+    <div>
+        <h1>@Model.OrderNumber</h1>
+        <p class="sub">@Model.CustomerName · @Model.CustomerPhone · placed @Model.CreatedAt.UtcDateTime.ToString("dd MMM yyyy HH:mm")</p>
+    </div>
+    <a class="btn" asp-action="Index">Back to orders</a>
+</div>
+
+<div class="grid">
+    <div class="card">
+        <div class="card-head"><h2>Items</h2><span class="pill @Model.Status.ToString().ToLowerInvariant()">@Model.Status</span></div>
+        <table>
+            <thead><tr><th>Product</th><th class="num">Unit price</th><th class="num">Qty</th><th class="num">Line</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model.Items)
+            {
+                <tr>
+                    <td>@item.ProductName</td>
+                    <td class="num">@item.UnitPrice.ToString("N2")</td>
+                    <td class="num">@item.Quantity</td>
+                    <td class="num">@item.LineTotal.ToString("N2")</td>
+                </tr>
+            }
+            <tr>
+                <td colspan="3" class="right"><strong>Total</strong></td>
+                <td class="num"><strong>@Model.Total.ToString("N2") EGP</strong></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h2>Next step</h2></div>
+        @if (next.Count == 0)
+        {
+            <p class="muted">This order is closed. No further transitions are allowed.</p>
+        }
+        else
+        {
+            <p class="muted">Allowed from @Model.Status:</p>
+            @foreach (var target in next)
+            {
+                <form asp-action="ChangeStatus" asp-route-id="@Model.Id" method="post" style="margin-bottom: 8px">
+                    <input type="hidden" name="status" value="@target" />
+                    <button type="submit" class="btn @(target == OrderStatus.Cancelled ? "danger" : "primary")">
+                        Mark as @target
+                    </button>
+                </form>
+            }
+            <p class="hint muted" style="margin-top: 12px">Cancelling returns the items to stock.</p>
+        }
+    </div>
+</div>

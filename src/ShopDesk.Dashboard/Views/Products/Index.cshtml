@@ -1,0 +1,74 @@
+@model ProductsIndexViewModel
+@{
+    ViewData["Title"] = "Products";
+}
+<div class="page-head">
+    <div>
+        <h1>Products</h1>
+        <p class="sub">@Model.Products.Count product@(Model.Products.Count == 1 ? "" : "s")@(string.IsNullOrWhiteSpace(Model.Search) ? "" : $" matching “{Model.Search}”")</p>
+    </div>
+    <a class="btn primary" asp-action="Create">New product</a>
+</div>
+
+<div class="toolbar">
+    <form method="get">
+        <input type="text" name="q" value="@Model.Search" placeholder="Search name or SKU" />
+        <button type="submit" class="btn">Search</button>
+        @if (!string.IsNullOrWhiteSpace(Model.Search))
+        {
+            <a class="btn" asp-action="Index">Clear</a>
+        }
+    </form>
+</div>
+
+<div class="card">
+    <table>
+        <thead>
+        <tr>
+            <th>SKU</th><th>Product</th><th>Category</th>
+            <th class="num">Price</th><th class="num">Stock</th><th>State</th><th></th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (var product in Model.Products)
+        {
+            <tr>
+                <td class="mono">@product.Sku</td>
+                <td>@product.Name</td>
+                <td class="muted">@(product.Category ?? "—")</td>
+                <td class="num">@product.Price.ToString("N2")</td>
+                <td class="num">
+                    @product.StockQuantity
+                    @if (product.IsLowStock)
+                    {
+                        <span class="pill low">low</span>
+                    }
+                </td>
+                <td>
+                    @if (product.IsActive)
+                    {
+                        <span class="pill shipped">active</span>
+                    }
+                    else
+                    {
+                        <span class="pill cancelled">inactive</span>
+                    }
+                </td>
+                <td class="right">
+                    <a class="btn small" asp-action="Edit" asp-route-id="@product.Id">Edit</a>
+                    @if (product.IsActive && User.IsInRole("Admin"))
+                    {
+                        <form asp-action="Deactivate" asp-route-id="@product.Id" method="post" style="display:inline">
+                            <button type="submit" class="btn small danger">Deactivate</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Products.Count == 0)
+        {
+            <tr><td colspan="7" class="empty">No products match that search.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>

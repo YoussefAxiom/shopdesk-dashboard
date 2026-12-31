@@ -1,0 +1,12 @@
+bin/
+obj/
+*.user
+*.db
+*.db-shm
+*.db-wal
+.vs/
+.vscode/
+.idea/
+TestResults/
+coverage*.xml
+.DS_Store

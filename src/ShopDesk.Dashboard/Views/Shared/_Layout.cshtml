@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] · ShopDesk</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+@{
+    var controller = (string?)ViewContext.RouteData.Values["controller"];
+    var isAuthed = User.Identity?.IsAuthenticated == true;
+}
+@if (isAuthed)
+{
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" asp-controller="Home" asp-action="Index">Shop<span>Desk</span></a>
+            <nav class="nav">
+                <a asp-controller="Home" asp-action="Index" class="@(controller == "Home" ? "active" : null)">Dashboard</a>
+                <a asp-controller="Products" asp-action="Index" class="@(controller == "Products" ? "active" : null)">Products</a>
+                <a asp-controller="Orders" asp-action="Index" class="@(controller == "Orders" ? "active" : null)">Orders</a>
+            </nav>
+            <div class="who">
+                <span><strong>@User.Identity!.Name</strong> · @User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</span>
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit" class="btn small">Sign out</button>
+                </form>
+            </div>
+        </div>
+    </header>
+}
+
+<main>
+    @if (TempData["Message"] is string message)
+    {
+        <div class="flash ok">@message</div>
+    }
+    @if (TempData["Error"] is string error)
+    {
+        <div class="flash err">@error</div>
+    }
+
+    @RenderBody()
+</main>
+
+@if (isAuthed)
+{
+    <footer>ShopDesk dashboard · demo data, SQLite, ASP.NET Core MVC</footer>
+}
+
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
