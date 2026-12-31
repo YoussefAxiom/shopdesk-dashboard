@@ -71,7 +71,9 @@ builder.Services
 
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("AdminOnly", policy => policy.RequireRole(Roles.Admin));
+    options.AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(Roles.Admin));
+    // A Viewer can read every page and change nothing: the write actions require this policy.
+    options.AddPolicy(Policies.CanWrite, policy => policy.RequireRole(Roles.Admin, Roles.Staff));
 });
 
 var app = builder.Build();
@@ -131,7 +133,8 @@ using (var scope = app.Services.CreateScope())
             DateTimeOffset.UtcNow,
             app.Configuration["Seed:AdminPassword"],
             app.Logger,
-            app.Configuration["Seed:StaffPassword"]);
+            app.Configuration["Seed:StaffPassword"],
+            app.Configuration["Seed:DemoPassword"]);
     }
 }
 
