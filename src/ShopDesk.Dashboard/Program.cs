@@ -37,6 +37,11 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
+// 20 attempts per address per 5 minutes. The test host sends every request from one
+// address, so its own limit is configured high and the per-account lockout is what the
+// tests exercise.
+var loginAttemptsPerWindow = builder.Configuration.GetValue("RateLimiting:LoginPermitLimit", 20);
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -44,7 +49,7 @@ builder.Services.AddRateLimiter(options =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 20,
+            PermitLimit = loginAttemptsPerWindow,
             Window = TimeSpan.FromMinutes(5),
             QueueLimit = 0
         }));
