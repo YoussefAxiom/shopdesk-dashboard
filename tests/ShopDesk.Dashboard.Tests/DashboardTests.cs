@@ -150,7 +150,7 @@ public class ProductTests : IClassFixture<DashboardFactory>
     }
 
     [Fact]
-    public async Task Staff_cannot_deactivate_a_product()
+    public async Task Staff_cannot_toggle_a_product()
     {
         var client = await _factory.SignInAsync(Seed.StaffEmail, Seed.StaffPassword);
         var productId = await _factory.InScopeAsync(async services =>
@@ -160,7 +160,7 @@ public class ProductTests : IClassFixture<DashboardFactory>
         });
 
         var token = await client.GetAntiforgeryTokenAsync("/Products");
-        var response = await client.PostAsync($"/Products/Deactivate/{productId}", new FormUrlEncodedContent(new Dictionary<string, string>
+        var response = await client.PostAsync($"/Products/ToggleActive/{productId}", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = token
         }));

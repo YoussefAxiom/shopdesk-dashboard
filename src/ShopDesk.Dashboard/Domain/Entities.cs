@@ -46,6 +46,16 @@ public class Order
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public decimal Total { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// True once this order has taken its items out of stock. Cancelling restores stock
+    /// only when it was actually taken, so a cancel can never invent inventory.
+    /// </summary>
+    public bool StockDeducted { get; set; }
+
+    /// <summary>Concurrency token: two people changing one order cannot both win.</summary>
+    public int Version { get; set; }
+
     public List<OrderItem> Items { get; set; } = new();
 }
 

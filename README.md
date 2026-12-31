@@ -15,7 +15,9 @@ that run the real pipeline.
 - **Products** - search by name or SKU, create, edit, deactivate, and a per-product low-stock level.
 - **Orders** - filter by status, open an order, and move it through `Pending -> Paid -> Shipped` or
   cancel it. Illegal transitions are refused, and cancelling puts the items back in stock.
-- **Roles** - staff can work with products and orders; only an admin can deactivate a product.
+- **Roles** - staff can create and edit products and move orders; activating or deactivating a product
+  is an admin-only action (`POST /Products/ToggleActive`), and the edit form no longer carries an
+  `IsActive` field at all.
 
 ## Try it
 
@@ -30,13 +32,14 @@ dotnet run --project src/ShopDesk.Dashboard
 The app starts on <http://localhost:5100> (the port is in `Properties/launchSettings.json`), creates
 `dashboard.db`, applies the migration and seeds demo data.
 
-| account | password | role |
-| --- | --- | --- |
-| `owner@shopdesk.local` | `Owner#12345` | Admin |
-| `staff@shopdesk.local` | `Staff#12345` | Staff |
+A local run seeds two accounts. Their passwords are the development defaults
+`Owner#12345` / `Staff#12345`; the login page does not print them.
 
-These are documented demo credentials for a local database, not secrets. Change or remove them before
-any real deployment.
+A deployed instance is different on purpose: the seed takes its passwords from configuration
+(`Seed:AdminPassword`, `Seed:StaffPassword`) and, when they are missing, generates random ones and logs
+a warning. So a public demo never comes up with a known admin password, and no credentials are shown
+on the sign-in page. The hosted demo below publishes a staff password only, and the admin password
+stays in the deployment environment.
 
 ## Screenshots
 
@@ -122,6 +125,16 @@ docker compose up --build     # http://localhost:8080
 docker compose ps             # STATUS shows (healthy) once the check passes
 ```
 
+### Why the OS SQLite
+
+The app references `Microsoft.EntityFrameworkCore.Sqlite.Core` plus `SQLitePCLRaw.provider.sqlite3`
+and calls `SQLitePCL.raw.SetProvider(...)` at startup, so it uses the SQLite library that ships with
+the operating system instead of the bundled native build. Reason: the bundled
+`SQLitePCLRaw.lib.e_sqlite3` is flagged by `dotnet list package --vulnerable` (CVE-2025-6965, high)
+and has no patched release, while the OS package gets security updates. The runtime image installs
+`libsqlite3-0` and links `libsqlite3.so` to it. `xunit` is on 2.9.2 for the same reason: 2.5.3 pulled
+`System.Net.Http` 4.3.0 and `System.Text.RegularExpressions` 4.3.0, both flagged as vulnerable.
+
 ### Health endpoints
 
 - `GET /health` - liveness: the process is up. Returns `200 healthy`.
@@ -141,15 +154,7 @@ Both are anonymous on purpose: a probe should not need a login.
 The image job depends on the test job, so a red test blocks the image. Build cache is shared through
 the GitHub Actions cache, so a rebuild after a code change reuses the NuGet and layer cache.
 
-### Known advisories
-
-`dotnet list package --vulnerable` reports **CVE-2025-6965** against
-`SQLitePCLRaw.lib.e_sqlite3` (transitive, via EF Core's SQLite provider). Every published version up to
-2.1.11 is affected and **no patched release exists**, so there is nothing to upgrade to. The dashboard
-only opens the SQLite file it creates itself, and a real deployment should move to PostgreSQL or SQL
-Server, which needs a provider package and a connection string, not a rewrite.
-
-## Deployment
+### Deployment
 
 `render.yaml` describes a free Render Docker web service (Frankfurt) that builds this repository's
 `Dockerfile`, deploys on every push to `main`, and waits for `/health` before it starts routing
@@ -167,6 +172,39 @@ real shop, which needs a managed database and a paid instance that does not slee
 - [shopdesk-api](https://github.com/YoussefAxiom/shopdesk-api) - the same domain as a JSON API with
   JWT auth, built separately. This dashboard talks to its own database; wiring it to that API is the
   next step, not a claim in this README.
+
+## Review fixes
+
+An independent review of this code raised 17 findings. What each one became:
+
+| # | Finding | Fix | Pinned by |
+| --- | --- | --- | --- |
+| 1 | Revenue included pending orders | only `Paid` and `Shipped` count as revenue (`ReportingService.CountsAsRevenue`) | `Pending_orders_are_not_counted_as_revenue` |
+| 2 | Window was 31 days | the window is 30 shop days, today included | `The_window_is_thirty_shop_days_including_today` |
+| 3 | "Orders today" used UTC | shop timezone from `Shop:TimeZone` (`ShopClock`) | `Orders_today_follows_the_shop_timezone_not_utc` |
+| 4 | Staff could change `IsActive` through the edit form | the form no longer carries it; activation is an `AdminOnly` action (`/Products/ToggleActive`) | `Staff_cannot_toggle_a_product` |
+| 5 | Stock was restored on cancel but never taken on create | `OrderService` takes stock when an order is created and `Order.StockDeducted` decides whether a cancel restores it | `Creating_an_order_takes_stock_out`, `Cancelling_an_order_that_never_took_stock_does_not_invent_inventory` |
+| 6 | No concurrency guard on status changes | `Order.Version` is a concurrency token; a lost update returns a "changed by someone else" message | `Cancelling_puts_the_stock_back_exactly_once` |
+| 7 | Session cookie not `Secure` behind the proxy | `ForwardedHeaders` + `SecurePolicy.Always` outside development + HSTS + `UseHttpsRedirection` | manual check on the deployment |
+| 8 | No security headers | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy` | manual check on the deployment |
+| 9 | The live demo printed an admin password on the login page | the hint is gone; the seed uses configured or random passwords in production | `The_seeded_owner_can_sign_in_and_reach_the_dashboard` still passes without any hint |
+| 10 | No limit on password guessing | per-email lockout after 5 failures + a 20-per-5-minutes rate limit on `/Account/Login` | `Five_wrong_passwords_lock_the_account_for_a_while` |
+| 11 | Orders list silently truncated at 100 | real paging, 25 per page, with counts | `Orders_are_paged_instead_of_truncated` |
+| 12 | Best sellers covered all time | they cover the same 30-day window as the revenue KPI | `Best_sellers_ignore_orders_outside_the_window` |
+| 13 | Banker's rounding on money | `Money.Round` rounds halves away from zero, used everywhere money is rounded | `Money_rounds_half_away_from_zero` |
+| 14 | A duplicate SKU could surface as a 500 | the unique index violation is turned into a form error | manual check (race window is not testable in-process) |
+| 15 | Thin numeric coverage | the tests above plus the existing 10 | `dotnet test` |
+| 16 | Workflow had default token permissions and floating action tags | `permissions: contents: read` at workflow level, `packages: write` only on the image job, every action pinned to a commit SHA | the workflow file itself |
+| 17 | Anything not fixed | see the two notes below | this table |
+
+Not fixed, on purpose:
+
+- **A public write account for the demo.** The hosted demo has a staff login so a visitor can look
+  around; staff can edit products and orders but cannot activate or deactivate them. A fully read-only
+  demo needs a separate `Viewer` role through every controller, which is a bigger change than this
+  review asked for.
+- **Rate limiting is per process.** The lockout lives in memory, which is correct for the single free
+  instance this app runs on and wrong the moment it scales out; that needs a shared store.
 
 ## Scope and honesty
 

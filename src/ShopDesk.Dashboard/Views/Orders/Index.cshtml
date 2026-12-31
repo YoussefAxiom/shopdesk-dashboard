@@ -45,3 +45,18 @@
         </tbody>
     </table>
 </div>
+
+@if (Model.Pages > 1)
+{
+    <div class="toolbar pager">
+        <span class="muted">@Model.Total order@(Model.Total == 1 ? "" : "s") · page @Model.Page of @Model.Pages</span>
+        @if (Model.Page > 1)
+        {
+            <a class="btn small" asp-action="Index" asp-route-status="@Model.Status" asp-route-page="@(Model.Page - 1)">Previous</a>
+        }
+        @if (Model.Page < Model.Pages)
+        {
+            <a class="btn small" asp-action="Index" asp-route-status="@Model.Status" asp-route-page="@(Model.Page + 1)">Next</a>
+        }
+    </div>
+}

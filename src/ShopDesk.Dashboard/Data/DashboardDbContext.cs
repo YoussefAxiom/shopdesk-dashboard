@@ -18,7 +18,7 @@ public class DashboardDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var money = new ValueConverter<decimal, long>(
-            value => (long)Math.Round(value * 100m),
+            value => (long)Math.Round(value * 100m, MidpointRounding.AwayFromZero),
             cents => cents / 100m);
 
         // SQLite cannot ORDER BY a DateTimeOffset column, so timestamps are stored as
@@ -55,6 +55,7 @@ public class DashboardDbContext : DbContext
             entity.Property(o => o.Status).HasConversion<string>().HasMaxLength(32);
             entity.Property(o => o.Total).HasConversion(money);
             entity.Property(o => o.CreatedAt).HasConversion(timestamp);
+            entity.Property(o => o.Version).IsConcurrencyToken();
             entity.HasMany(o => o.Items).WithOne(i => i.Order!).HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Cascade);
         });
 

@@ -22,14 +22,30 @@ public sealed record TopProduct(Guid ProductId, string Name, int UnitsSold, deci
 /// </summary>
 public sealed class ReportingService
 {
-    private readonly DashboardDbContext _db;
+    /// <summary>The window every "last 30 days" number on the dashboard covers.</summary>
+    public const int RevenueWindowDays = 30;
 
-    public ReportingService(DashboardDbContext db) => _db = db;
+    private readonly DashboardDbContext _db;
+    private readonly ShopClock _clock;
+
+    public ReportingService(DashboardDbContext db, ShopClock clock)
+    {
+        _db = db;
+        _clock = clock;
+    }
+
+    /// <summary>
+    /// Money counts as revenue only once it has been paid for. A pending order is a
+    /// promise, and a cancelled one never happened, so neither is revenue.
+    /// </summary>
+    public static bool CountsAsRevenue(OrderStatus status) =>
+        status is OrderStatus.Paid or OrderStatus.Shipped;
 
     public async Task<KpiSummary> GetKpisAsync(DateTimeOffset now, CancellationToken ct = default)
     {
-        var since = now.AddDays(-30);
-        var today = new DateOnly(now.Year, now.Month, now.Day);
+        // The window is the shop's last 30 calendar days, today included.
+        var since = _clock.StartOfWindow(now, RevenueWindowDays);
+        var today = _clock.DateOf(now);
 
         var recent = await _db.Orders.AsNoTracking()
             .Where(o => o.CreatedAt >= since && o.Status != OrderStatus.Cancelled)
@@ -41,8 +57,9 @@ public sealed class ReportingService
 
         var pending = await _db.Orders.AsNoTracking().CountAsync(o => o.Status == OrderStatus.Pending, ct);
 
-        var ordersToday = recent.Count(o => DateOnly.FromDateTime(o.CreatedAt.UtcDateTime) == today);
-        var revenue = recent.Sum(o => o.Total);
+        var ordersToday = recent.Count(o => _clock.DateOf(o.CreatedAt) == today);
+        var revenueOrders = recent.Where(o => CountsAsRevenue(o.Status)).ToList();
+        var revenue = revenueOrders.Sum(o => o.Total);
 
         return new KpiSummary(
             RevenueLast30Days: revenue,
@@ -50,31 +67,39 @@ public sealed class ReportingService
             OrdersToday: ordersToday,
             PendingOrders: pending,
             LowStockCount: lowStock,
-            AverageOrderValue: recent.Count == 0 ? 0m : decimal.Round(revenue / recent.Count, 2));
+            AverageOrderValue: revenueOrders.Count == 0
+                ? 0m
+                : Money.Round(revenue / revenueOrders.Count));
     }
 
     /// <summary>
-    /// Revenue per day for the last <paramref name="days"/> days, including days with
+    /// Revenue per shop day for the last <paramref name="days"/> days, including days with
     /// no orders so the chart has an honest, gap-free timeline.
     /// </summary>
     public async Task<IReadOnlyList<DailyRevenue>> GetRevenueByDayAsync(int days, DateTimeOffset now, CancellationToken ct = default)
     {
-        var since = now.AddDays(-(days - 1)).Date;
-        var from = new DateTimeOffset(since, TimeSpan.Zero);
+        if (days < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(days), "The window must cover at least one day.");
+        }
+
+        var from = _clock.StartOfWindow(now, days);
 
         var orders = await _db.Orders.AsNoTracking()
             .Where(o => o.CreatedAt >= from && o.Status != OrderStatus.Cancelled)
-            .Select(o => new { o.CreatedAt, o.Total })
+            .Select(o => new { o.CreatedAt, o.Total, o.Status })
             .ToListAsync(ct);
 
         var byDay = orders
-            .GroupBy(o => DateOnly.FromDateTime(o.CreatedAt.UtcDateTime))
+            .Where(o => CountsAsRevenue(o.Status))
+            .GroupBy(o => _clock.DateOf(o.CreatedAt))
             .ToDictionary(g => g.Key, g => (Revenue: g.Sum(x => x.Total), Count: g.Count()));
 
+        var today = _clock.DateOf(now);
         var result = new List<DailyRevenue>(days);
         for (var offset = days - 1; offset >= 0; offset--)
         {
-            var day = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-offset);
+            var day = today.AddDays(-offset);
             byDay.TryGetValue(day, out var bucket);
             result.Add(new DailyRevenue(day, bucket.Revenue, bucket.Count));
         }
@@ -82,16 +107,31 @@ public sealed class ReportingService
         return result;
     }
 
-    public async Task<IReadOnlyList<TopProduct>> GetTopProductsAsync(int take, CancellationToken ct = default)
+    /// <summary>
+    /// Best sellers over a window, not all time: an old hit should not outrank what the
+    /// shop is actually selling now.
+    /// </summary>
+    public async Task<IReadOnlyList<TopProduct>> GetTopProductsAsync(
+        int take,
+        DateTimeOffset now,
+        int windowDays = RevenueWindowDays,
+        CancellationToken ct = default)
     {
+        var from = _clock.StartOfWindow(now, windowDays);
+
         var rows = await _db.OrderItems.AsNoTracking()
-            .Where(i => i.Order!.Status != OrderStatus.Cancelled)
-            .Select(i => new { i.ProductId, i.ProductName, i.Quantity, i.UnitPrice })
+            .Where(i => i.Order!.CreatedAt >= from && i.Order.Status != OrderStatus.Cancelled)
+            .Select(i => new { i.ProductId, i.ProductName, i.Quantity, i.UnitPrice, i.Order!.Status })
             .ToListAsync(ct);
 
         return rows
+            .Where(r => CountsAsRevenue(r.Status))
             .GroupBy(r => new { r.ProductId, r.ProductName })
-            .Select(g => new TopProduct(g.Key.ProductId, g.Key.ProductName, g.Sum(x => x.Quantity), g.Sum(x => x.Quantity * x.UnitPrice)))
+            .Select(g => new TopProduct(
+                g.Key.ProductId,
+                g.Key.ProductName,
+                g.Sum(x => x.Quantity),
+                Money.Round(g.Sum(x => x.Quantity * x.UnitPrice))))
             .OrderByDescending(p => p.Revenue)
             .Take(take)
             .ToList();

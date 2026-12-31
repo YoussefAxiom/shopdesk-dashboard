@@ -52,13 +52,24 @@ public class ProductsController : Controller
             Sku = sku,
             Name = model.Name.Trim(),
             Category = string.IsNullOrWhiteSpace(model.Category) ? null : model.Category.Trim(),
-            Price = decimal.Round(model.Price, 2),
+            Price = RoundMoney(model.Price),
             StockQuantity = model.StockQuantity,
             LowStockThreshold = model.LowStockThreshold,
             IsActive = model.IsActive
         });
 
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Two people can pass the "does this SKU exist" check at the same time; the
+            // unique index is the real guard, so turn that race into a form error.
+            ModelState.AddModelError(nameof(model.Sku), $"A product with SKU {sku} already exists.");
+            return View("Form", model);
+        }
+
         TempData["Message"] = $"Product {sku} created.";
         return RedirectToAction(nameof(Index));
     }
@@ -87,10 +98,11 @@ public class ProductsController : Controller
 
         product.Name = model.Name.Trim();
         product.Category = string.IsNullOrWhiteSpace(model.Category) ? null : model.Category.Trim();
-        product.Price = decimal.Round(model.Price, 2);
+        product.Price = RoundMoney(model.Price);
         product.StockQuantity = model.StockQuantity;
         product.LowStockThreshold = model.LowStockThreshold;
-        product.IsActive = model.IsActive;
+        // IsActive is not edited here: turning a product on or off is an admin action
+        // with its own route, so a staff member cannot flip it through the edit form.
 
         await _db.SaveChangesAsync(ct);
         TempData["Message"] = $"Product {product.Sku} updated.";
@@ -100,7 +112,7 @@ public class ProductsController : Controller
     [HttpPost]
     [Authorize(Policy = "AdminOnly")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Deactivate(Guid id, CancellationToken ct)
+    public async Task<IActionResult> ToggleActive(Guid id, CancellationToken ct)
     {
         var product = await _db.Products.SingleOrDefaultAsync(p => p.Id == id, ct);
         if (product is null)
@@ -108,9 +120,13 @@ public class ProductsController : Controller
             return NotFound();
         }
 
-        product.IsActive = false;
+        product.IsActive = !product.IsActive;
         await _db.SaveChangesAsync(ct);
-        TempData["Message"] = $"Product {product.Sku} deactivated.";
+        TempData["Message"] = product.IsActive
+            ? $"Product {product.Sku} is active again."
+            : $"Product {product.Sku} deactivated.";
         return RedirectToAction(nameof(Index));
     }
+
+    private static decimal RoundMoney(decimal value) => Money.Round(value);
 }

@@ -56,10 +56,12 @@
                 </td>
                 <td class="right">
                     <a class="btn small" asp-action="Edit" asp-route-id="@product.Id">Edit</a>
-                    @if (product.IsActive && User.IsInRole("Admin"))
+                    @if (User.IsInRole("Admin"))
                     {
-                        <form asp-action="Deactivate" asp-route-id="@product.Id" method="post" style="display:inline">
-                            <button type="submit" class="btn small danger">Deactivate</button>
+                        <form asp-action="ToggleActive" asp-route-id="@product.Id" method="post" style="display:inline">
+                            <button type="submit" class="btn small @(product.IsActive ? "danger" : null)">
+                                @(product.IsActive ? "Deactivate" : "Activate")
+                            </button>
                         </form>
                     }
                 </td>
