@@ -15,7 +15,9 @@ that run the real pipeline.
 - **Products** - search by name or SKU, create, edit, deactivate, and a per-product low-stock level.
 - **Orders** - filter by status, open an order, and move it through `Pending -> Paid -> Shipped` or
   cancel it. Illegal transitions are refused, and cancelling puts the items back in stock.
-- **Roles** - staff can work with products and orders; only an admin can deactivate a product.
+- **Roles** - staff can create and edit products and move orders; activating or deactivating a product
+  is an admin-only action (`POST /Products/ToggleActive`), and the edit form no longer carries an
+  `IsActive` field at all.
 
 ## Try it
 
