@@ -32,6 +32,7 @@ public class DashboardFactory : WebApplicationFactory<Program>
         // The seed generates random passwords unless it is told what to use.
         builder.UseSetting("Seed:AdminPassword", Seed.AdminPassword);
         builder.UseSetting("Seed:StaffPassword", Seed.StaffPassword);
+        builder.UseSetting("Seed:DemoPassword", "Demo#12345");
         builder.UseSetting("Shop:TimeZone", "Africa/Cairo");
 
         builder.ConfigureServices(services =>
