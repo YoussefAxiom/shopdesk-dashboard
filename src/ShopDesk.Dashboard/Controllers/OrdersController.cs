@@ -67,6 +67,7 @@ public class OrdersController : Controller
     }
 
     [HttpPost]
+    [Authorize(Policy = Policies.CanWrite)]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ChangeStatus(Guid id, string status, CancellationToken ct)
     {

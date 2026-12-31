@@ -32,6 +32,7 @@ public class ProductsController : Controller
     public IActionResult Create() => View("Form", new ProductFormModel());
 
     [HttpPost]
+    [Authorize(Policy = Policies.CanWrite)]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(ProductFormModel model, CancellationToken ct)
     {
@@ -82,6 +83,7 @@ public class ProductsController : Controller
     }
 
     [HttpPost]
+    [Authorize(Policy = Policies.CanWrite)]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(Guid id, ProductFormModel model, CancellationToken ct)
     {
@@ -110,7 +112,7 @@ public class ProductsController : Controller
     }
 
     [HttpPost]
-    [Authorize(Policy = "AdminOnly")]
+    [Authorize(Policy = Policies.AdminOnly)]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleActive(Guid id, CancellationToken ct)
     {

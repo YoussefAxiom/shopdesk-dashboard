@@ -36,10 +36,16 @@ A local run seeds two accounts. Their passwords are the development defaults
 `Owner#12345` / `Staff#12345`; the login page does not print them.
 
 A deployed instance is different on purpose: the seed takes its passwords from configuration
-(`Seed:AdminPassword`, `Seed:StaffPassword`) and, when they are missing, generates random ones and logs
-a warning. So a public demo never comes up with a known admin password, and no credentials are shown
-on the sign-in page. The hosted demo below publishes a staff password only, and the admin password
-stays in the deployment environment.
+(`Seed:AdminPassword`, `Seed:StaffPassword`, `Seed:DemoPassword`) and, when they are missing, generates
+random ones and logs a warning. No credentials are printed on the sign-in page.
+
+### The public demo account
+
+The hosted demo has a **read-only** account: `demo@shopdesk.local`, password from `Seed:DemoPassword`.
+It carries the `Viewer` role, which passes every `GET` and fails every write: creating or editing a
+product, moving an order, and activating a product all redirect to `/Account/Denied`. The write
+actions require the `CanWrite` policy (Admin or Staff), so a viewer cannot change anything even by
+posting a form directly. The admin and staff passwords stay in the deployment environment.
 
 ## Screenshots
 
@@ -187,7 +193,7 @@ An independent review of this code raised 17 findings. What each one became:
 | 6 | No concurrency guard on status changes | `Order.Version` is a concurrency token; a lost update returns a "changed by someone else" message | `Cancelling_puts_the_stock_back_exactly_once` |
 | 7 | Session cookie not `Secure` behind the proxy | `ForwardedHeaders` + `SecurePolicy.Always` outside development + HSTS + `UseHttpsRedirection` | manual check on the deployment |
 | 8 | No security headers | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy` | manual check on the deployment |
-| 9 | The live demo printed an admin password on the login page | the hint is gone; the seed uses configured or random passwords in production | `The_seeded_owner_can_sign_in_and_reach_the_dashboard` still passes without any hint |
+| 9 | The live demo printed an admin password on the login page | the hint is gone; production passwords come from configuration or are random, and the public demo is a read-only `Viewer` account | `The_demo_account_can_read_the_dashboard_products_and_orders`, `The_demo_account_cannot_create_a_product`, `The_demo_account_cannot_change_an_order_status` |
 | 10 | No limit on password guessing | per-email lockout after 5 failures + a 20-per-5-minutes rate limit on `/Account/Login` | `Five_wrong_passwords_lock_the_account_for_a_while` |
 | 11 | Orders list silently truncated at 100 | real paging, 25 per page, with counts | `Orders_are_paged_instead_of_truncated` |
 | 12 | Best sellers covered all time | they cover the same 30-day window as the revenue KPI | `Best_sellers_ignore_orders_outside_the_window` |
@@ -199,10 +205,6 @@ An independent review of this code raised 17 findings. What each one became:
 
 Not fixed, on purpose:
 
-- **A public write account for the demo.** The hosted demo has a staff login so a visitor can look
-  around; staff can edit products and orders but cannot activate or deactivate them. A fully read-only
-  demo needs a separate `Viewer` role through every controller, which is a bigger change than this
-  review asked for.
 - **Rate limiting is per process.** The lockout lives in memory, which is correct for the single free
   instance this app runs on and wrong the moment it scales out; that needs a shared store.
 

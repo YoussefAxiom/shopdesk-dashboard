@@ -17,6 +17,7 @@ public static class Seed
     public const string AdminPassword = "Owner#12345";
     public const string StaffEmail = "staff@shopdesk.local";
     public const string StaffPassword = "Staff#12345";
+    public const string DemoEmail = "demo@shopdesk.local";
 
     /// <summary>A password nobody can guess, for when no password was configured.</summary>
     private static string RandomPassword() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
@@ -27,6 +28,7 @@ public static class Seed
         string? adminPassword = null,
         ILogger? logger = null,
         string? staffPassword = null,
+        string? demoPassword = null,
         CancellationToken ct = default)
     {
         if (!await db.Users.AnyAsync(ct))
@@ -49,7 +51,12 @@ public static class Seed
             var staffSecret = string.IsNullOrWhiteSpace(staffPassword) ? RandomPassword() : staffPassword;
             staff.PasswordHash = hasher.HashPassword(staff, staffSecret);
 
-            db.Users.AddRange(owner, staff);
+            // A read-only account for the public demo: it can see every page and change nothing.
+            var demo = new AppUser { Email = DemoEmail, FullName = "Demo Visitor", Role = Roles.Viewer };
+            var demoSecret = string.IsNullOrWhiteSpace(demoPassword) ? RandomPassword() : demoPassword;
+            demo.PasswordHash = hasher.HashPassword(demo, demoSecret);
+
+            db.Users.AddRange(owner, staff, demo);
         }
 
         if (!await db.Products.AnyAsync(ct))
