@@ -13,6 +13,17 @@ public static class Roles
 {
     public const string Admin = "Admin";
     public const string Staff = "Staff";
+
+    /// <summary>Read-only: can look at everything, can change nothing. Used by the public demo.</summary>
+    public const string Viewer = "Viewer";
+}
+
+public static class Policies
+{
+    /// <summary>Everything that writes: products, orders, activation.</summary>
+    public const string CanWrite = "CanWrite";
+
+    public const string AdminOnly = "AdminOnly";
 }
 
 public class Product
