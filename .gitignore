@@ -10,3 +10,13 @@ obj/
 TestResults/
 coverage*.xml
 .DS_Store
+
+# local secrets and key files
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+secrets.json
+!.env.example
