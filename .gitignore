@@ -19,3 +19,4 @@ coverage*.xml
 *.p12
 *.pfx
 secrets.json
+!.env.example
